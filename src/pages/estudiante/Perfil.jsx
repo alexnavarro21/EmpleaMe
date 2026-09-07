@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Icon } from "@iconify/react";
 import { generarCV } from "../../utils/generarCV";
 import { useDark } from "../../context/DarkModeContext";
@@ -69,6 +69,31 @@ export default function EstudiantePerfil() {
   const S = isDark ? "bg-[#313130]" : "bg-[#F7F6F3]";
 
   const usuario = JSON.parse(localStorage.getItem("usuario") || "{}");
+  const originalRef = useRef(null);
+
+  const aplicarDatosPersonales = (data) => {
+    setNombre(data.nombre || "");
+    setApellidoPaterno(data.apellido_paterno || "");
+    setApellidoMaterno(data.apellido_materno || "");
+    setCarrera(data.carrera || "");
+    setTelefono(data.telefono || "");
+    setBiografia(data.biografia || "");
+    setNivel(data.nivel || "");
+    setPromedio(data.promedio ? String(data.promedio) : "");
+    setEstadoCivil(data.estado_civil || "");
+    setGenero(data.genero || "no_especifica");
+    setRut(data.rut || "");
+    setRegion(data.region || "");
+    setComuna(data.comuna || "");
+    setColegioId(data.colegio_id ? String(data.colegio_id) : "");
+    setColegioNombre(data.colegio_nombre || "");
+  };
+
+  const handleCancelar = () => {
+    if (originalRef.current) aplicarDatosPersonales(originalRef.current);
+    setEditMode(false);
+    setSaveMsg("");
+  };
 
   useEffect(() => {
     listarColegios().then(setColegios).catch(() => {});
@@ -79,21 +104,8 @@ export default function EstudiantePerfil() {
     ]).then(([perfil, posts]) => {
       if (perfil.status === "fulfilled") {
         const data = perfil.value;
-        setNombre(data.nombre || "");
-        setApellidoPaterno(data.apellido_paterno || "");
-        setApellidoMaterno(data.apellido_materno || "");
-        setCarrera(data.carrera || "");
-        setTelefono(data.telefono || "");
-        setBiografia(data.biografia || "");
-        setNivel(data.nivel || "");
-        setPromedio(data.promedio ? String(data.promedio) : "");
-        setEstadoCivil(data.estado_civil || "");
-        setGenero(data.genero || "no_especifica");
-        setRut(data.rut || "");
-        setRegion(data.region || "");
-        setComuna(data.comuna || "");
-        setColegioId(data.colegio_id ? String(data.colegio_id) : "");
-        setColegioNombre(data.colegio_nombre || "");
+        originalRef.current = data;
+        aplicarDatosPersonales(data);
         setFotoPerfil(data.foto_perfil || null);
         localStorage.setItem(`foto_perfil_${usuario.id}`, data.foto_perfil || "");
         setHabilidades(data.habilidades || []);
@@ -121,7 +133,7 @@ export default function EstudiantePerfil() {
     setSaving(true);
     setSaveMsg("");
     try {
-      await actualizarPerfilEstudiante(usuario.id, {
+      const payload = {
         nombre,
         apellido_paterno: apellidoPaterno,
         apellido_materno: apellidoMaterno || null,
@@ -136,9 +148,11 @@ export default function EstudiantePerfil() {
         region: region || null,
         comuna: comuna || null,
         colegio_id: colegioId ? parseInt(colegioId) : null,
-      });
+      };
+      await actualizarPerfilEstudiante(usuario.id, payload);
       const seleccionado = colegios.find((c) => String(c.id) === colegioId);
       setColegioNombre(seleccionado?.nombre_institucion || "");
+      originalRef.current = { ...originalRef.current, ...payload, colegio_nombre: seleccionado?.nombre_institucion || "" };
       setSaveMsg("Cambios guardados");
       setEditMode(false);
       setTimeout(() => setSaveMsg(""), 3000);
@@ -293,7 +307,7 @@ export default function EstudiantePerfil() {
             <div className={`mt-4 pt-4 border-t ${B} flex flex-col items-center gap-2`}>
               {saveMsg && <span className="text-xs text-green-600">{saveMsg}</span>}
               <div className="flex flex-wrap gap-2 justify-center">
-                <SecondaryButton onClick={() => { setEditMode(!editMode); setSaveMsg(""); }}>
+                <SecondaryButton onClick={() => { if (editMode) { handleCancelar(); } else { setEditMode(true); setSaveMsg(""); } }}>
                   {editMode ? "Cancelar" : "Editar perfil"}
                 </SecondaryButton>
                 <PrimaryButton className="flex items-center gap-2" onClick={descargarCV} disabled={generandoCV}>
