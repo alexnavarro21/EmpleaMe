@@ -1,0 +1,5 @@
+# Solo para pruebas: carga datos y cuentas de demostración (contraseñas conocidas).
+services:
+  db:
+    volumes:
+      - ./sql/inserts.sql:/docker-entrypoint-initdb.d/02-inserts.sql:ro
