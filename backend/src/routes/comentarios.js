@@ -1,6 +1,7 @@
 const router = require("express").Router({ mergeParams: true });
 const db = require("../db");
 const { verificarToken } = require("../middleware/auth");
+const { esAlumnoDelColegio } = require("../policies");
 const { esMensajeInapropiado } = require("../filtroMensajes");
 
 // GET /api/publicaciones/:id/comentarios
@@ -81,10 +82,10 @@ router.post("/", verificarToken, async (req, res) => {
 // DELETE /api/publicaciones/:id/comentarios/:comentarioId — admin o autor elimina comentario
 router.delete("/:comentarioId", verificarToken, async (req, res) => {
   try {
-    const { id: usuarioId, rol } = req.usuario;
+    const { id: usuarioId } = req.usuario;
     const [[com]] = await db.query("SELECT autor_id FROM comentarios WHERE id = ?", [req.params.comentarioId]);
     if (!com) return res.status(404).json({ error: "Comentario no encontrado" });
-    if (rol !== "colegio" && com.autor_id !== usuarioId)
+    if (com.autor_id !== usuarioId && !(await esAlumnoDelColegio(req.usuario, com.autor_id)))
       return res.status(403).json({ error: "Sin permisos para eliminar este comentario" });
     await db.query("DELETE FROM comentarios WHERE id = ?", [req.params.comentarioId]);
     res.json({ mensaje: "Comentario eliminado" });

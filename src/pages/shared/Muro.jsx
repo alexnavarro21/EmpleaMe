@@ -744,7 +744,7 @@ function TallerCard({ taller, isDark, perfilCompleto, onDeleted }) {
         </div>
         <div className="flex items-center gap-2">
           <Badge color="purple">Taller</Badge>
-          {usuario.rol === "colegio" && (
+          {usuario.rol === "colegio" && taller.colegio_id === usuario.id && (
             <div className="relative" ref={menuRef}>
               <button
                 onClick={() => { setMenuAbierto((v) => !v); setConfirmarEliminar(false); }}

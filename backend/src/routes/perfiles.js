@@ -1,6 +1,7 @@
 const router = require("express").Router();
 const db = require("../db");
 const { verificarToken } = require("../middleware/auth");
+const { autorizar, esElPropio, puedeEditarEstudiante } = require("../policies");
 const upload = require("../middleware/multerConfig");
 
 // GET /api/perfiles/estudiante/:id
@@ -108,23 +109,8 @@ router.patch("/estudiante/:id/cv-experiencias", verificarToken, async (req, res)
 });
 
 // PUT /api/perfiles/estudiante/:id
-router.put("/estudiante/:id", verificarToken, async (req, res) => {
-  const { id: callerId, rol } = req.usuario;
-  const targetId = parseInt(req.params.id);
-
-  if (rol === "estudiante" && callerId !== targetId)
-    return res.status(403).json({ error: "No puedes modificar el perfil de otro estudiante" });
-
-  if (rol === "colegio") {
-    const [[row]] = await db.query(
-      "SELECT 1 FROM perfiles_estudiantes WHERE usuario_id = ? AND colegio_id = ?",
-      [targetId, callerId]
-    );
-    if (!row)
-      return res.status(403).json({ error: "Este estudiante no pertenece a tu institución" });
-  }
-
-  const { nombre, apellido_paterno, apellido_materno, carrera, telefono, biografia, nivel, promedio, estado_civil, genero, rut, region, comuna, colegio_id } = req.body;
+router.put("/estudiante/:id", verificarToken, autorizar((u, req) => puedeEditarEstudiante(u, req.params.id)), async (req, res) => {
+  const { nombre, apellido_paterno, apellido_materno, carrera, telefono, biografia, nivel, promedio, estado_civil, genero, rut, region, comuna } = req.body;
   try {
     const [[carreraRow]] = await db.query(
       "SELECT id FROM carreras WHERE nombre = ?", [carrera]
@@ -135,12 +121,12 @@ router.put("/estudiante/:id", verificarToken, async (req, res) => {
     await db.query(
       `UPDATE perfiles_estudiantes
        SET nombre=?, apellido_paterno=?, apellido_materno=?, carrera_id=?, telefono=?, biografia=?,
-           nivel=?, promedio=?, estado_civil=?, genero=?, rut=?, region=?, comuna=?, colegio_id=?
+           nivel=?, promedio=?, estado_civil=?, genero=?, rut=?, region=?, comuna=?
        WHERE usuario_id=?`,
       [nombre || '', apellido_paterno || '', apellido_materno || null, carreraRow.id,
        telefono || null, biografia || null, nivel || null, promedio || null,
        estado_civil || null, genero || 'no_especifica', rut || null, region || null,
-       comuna || null, colegio_id || null, req.params.id]
+       comuna || null, req.params.id]
     );
     res.json({ mensaje: "Perfil actualizado" });
   } catch (err) {
@@ -164,7 +150,7 @@ router.get("/empresa/:id", verificarToken, async (req, res) => {
 });
 
 // PUT /api/perfiles/empresa/:id
-router.put("/empresa/:id", verificarToken, async (req, res) => {
+router.put("/empresa/:id", verificarToken, autorizar((u, req) => esElPropio(u, "empresa", req.params.id)), async (req, res) => {
   const { nombre_empresa, telefono_contacto, descripcion, region, comuna } = req.body;
   try {
     await db.query(
@@ -211,7 +197,7 @@ router.get("/colegio/:id", verificarToken, async (req, res) => {
 });
 
 // PUT /api/perfiles/colegio/:id
-router.put("/colegio/:id", verificarToken, async (req, res) => {
+router.put("/colegio/:id", verificarToken, autorizar((u, req) => esElPropio(u, "colegio", req.params.id)), async (req, res) => {
   const { nombre_institucion, telefono_contacto, descripcion, region, comuna, carreras_impartidas } = req.body;
   const conn = await db.getConnection();
   try {
