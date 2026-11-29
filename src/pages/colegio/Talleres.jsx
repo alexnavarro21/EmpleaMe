@@ -548,7 +548,7 @@ export default function AdminTalleres() {
         getTalleres(true),
         getInscritosPendientesTalleres(),
       ]);
-      setTalleres(talls);
+      setTalleres(talls.filter((t) => t.colegio_id === usuario.id));
       setInscritosPendientes(pends);
     } catch (e) { console.error(e); }
     finally { setLoading(false); }

@@ -1,6 +1,7 @@
 const router = require("express").Router();
 const db = require("../db");
 const { verificarToken, soloRol } = require("../middleware/auth");
+const { autorizar, esDuenoDeVacante } = require("../policies");
 const { calcularCompletitud } = require("../utils/perfilCompletitud");
 
 // POST /api/postulaciones  — estudiante postula a una vacante
@@ -117,7 +118,7 @@ router.get("/empresa", verificarToken, soloRol("empresa"), async (req, res) => {
 });
 
 // GET /api/postulaciones/vacante/:id  — empresa ve postulantes de una vacante específica
-router.get("/vacante/:id", verificarToken, soloRol("empresa"), async (req, res) => {
+router.get("/vacante/:id", verificarToken, soloRol("empresa"), autorizar((u, req) => esDuenoDeVacante(u, req.params.id)), async (req, res) => {
   try {
     const [rows] = await db.query(
       `SELECT p.id, p.estado, p.fecha_creacion,

@@ -1,6 +1,7 @@
 const router = require("express").Router();
 const db = require("../db");
 const { verificarToken, soloRol } = require("../middleware/auth");
+const { participaEnConversacion, supervisaConversacion } = require("../policies");
 const { esMensajeInapropiado } = require("../filtroMensajes");
 
 // GET /api/conversaciones — lista de conversaciones del usuario actual
@@ -120,8 +121,9 @@ router.get("/:id/mensajes", verificarToken, async (req, res) => {
     if (conv.length === 0)
       return res.status(404).json({ error: "Conversación no encontrada" });
 
-    const { id, rol } = req.usuario;
-    if (rol !== "colegio" && conv[0].empresa_id !== id && conv[0].estudiante_id !== id)
+    const { id } = req.usuario;
+    const participa = participaEnConversacion(req.usuario, conv[0]);
+    if (!participa && !(await supervisaConversacion(req.usuario, req.params.id)))
       return res.status(403).json({ error: "Sin permisos" });
 
     const [rows] = await db.query(
@@ -134,11 +136,13 @@ router.get("/:id/mensajes", verificarToken, async (req, res) => {
       [req.params.id]
     );
 
-    // Marcar mensajes del otro como leídos
-    await db.query(
-      "UPDATE mensajes SET leido = TRUE WHERE conversacion_id = ? AND remitente_id != ?",
-      [req.params.id, id]
-    );
+    // Marcar mensajes del otro como leídos (la supervisión no altera nada)
+    if (participa) {
+      await db.query(
+        "UPDATE mensajes SET leido = TRUE WHERE conversacion_id = ? AND remitente_id != ?",
+        [req.params.id, id]
+      );
+    }
 
     res.json(rows);
   } catch (err) {
@@ -160,8 +164,8 @@ router.post("/:id/mensajes", verificarToken, async (req, res) => {
     if (conv.length === 0)
       return res.status(404).json({ error: "Conversación no encontrada" });
 
-    const { id, rol } = req.usuario;
-    if (rol !== "colegio" && conv[0].empresa_id !== id && conv[0].estudiante_id !== id)
+    const { id } = req.usuario;
+    if (!participaEnConversacion(req.usuario, conv[0]))
       return res.status(403).json({ error: "Sin permisos" });
 
     if (esMensajeInapropiado(contenido.trim())) {
