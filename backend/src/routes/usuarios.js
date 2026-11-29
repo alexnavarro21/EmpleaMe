@@ -6,7 +6,12 @@ const { verificarToken, soloRol } = require("../middleware/auth");
 router.get("/", verificarToken, soloRol("colegio"), async (req, res) => {
   try {
     const [rows] = await db.query(
-      "SELECT id, correo, rol, fecha_creacion FROM usuarios ORDER BY fecha_creacion DESC"
+      `SELECT u.id, u.correo, u.rol, u.fecha_creacion
+       FROM usuarios u
+       JOIN perfiles_estudiantes pe ON pe.usuario_id = u.id
+       WHERE pe.colegio_id = ?
+       ORDER BY u.fecha_creacion DESC`,
+      [req.usuario.id]
     );
     res.json(rows);
   } catch (err) {

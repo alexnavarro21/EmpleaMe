@@ -1,8 +1,12 @@
 const router = require("express").Router();
 const db = require("../db");
 const { verificarToken, soloRol } = require("../middleware/auth");
+const { autorizar, esDuenoDelTaller, esDuenoDeInscripcion } = require("../policies");
 const upload = require("../middleware/multerConfig");
 const compressAndUpload = require("../middleware/compressAndUpload");
+
+const soloDueno = autorizar((u, req) => esDuenoDelTaller(u, req.params.id));
+const soloDuenoInscripcion = autorizar((u, req) => esDuenoDeInscripcion(u, req.params.id));
 
 // GET /api/talleres/inscritos/pendientes — admin ve todos los inscritos pendientes
 router.get("/inscritos/pendientes", verificarToken, soloRol("colegio"), async (req, res) => {
@@ -15,8 +19,9 @@ router.get("/inscritos/pendientes", verificarToken, soloRol("colegio"), async (r
        JOIN talleres t ON t.id = i.taller_id
        JOIN perfiles_estudiantes pe ON pe.usuario_id = i.estudiante_id
        LEFT JOIN carreras c ON c.id = pe.carrera_id
-       WHERE i.estado = 'pendiente'
-       ORDER BY i.fecha_creacion ASC`
+       WHERE i.estado = 'pendiente' AND t.colegio_id = ?
+       ORDER BY i.fecha_creacion ASC`,
+      [req.usuario.id]
     );
     res.json(rows);
   } catch (err) {
@@ -103,7 +108,7 @@ router.post("/", verificarToken, soloRol("colegio"), uploadMulti, async (req, re
 });
 
 // PUT /api/talleres/:id — editar taller (solo admin)
-router.put("/:id", verificarToken, soloRol("colegio"), uploadMulti, async (req, res) => {
+router.put("/:id", verificarToken, soloRol("colegio"), soloDueno, uploadMulti, async (req, res) => {
   const { titulo, descripcion, requisitos, area, modalidad, duracion, horario, costo, direccion, fecha_inicio, fecha_limite, cupos, permite_inscripcion, quitar_multimedia } = req.body;
   try {
     // Si sube archivo nuevo → usar ese; si pide quitar → null; si no → mantener el actual
@@ -146,7 +151,7 @@ router.put("/:id", verificarToken, soloRol("colegio"), uploadMulti, async (req, 
 });
 
 // PUT /api/talleres/:id/toggle — activar/desactivar taller (solo admin)
-router.put("/:id/toggle", verificarToken, soloRol("colegio"), async (req, res) => {
+router.put("/:id/toggle", verificarToken, soloRol("colegio"), soloDueno, async (req, res) => {
   try {
     const [[taller]] = await db.query("SELECT esta_activo FROM talleres WHERE id = ?", [req.params.id]);
     if (!taller) return res.status(404).json({ error: "Taller no encontrado" });
@@ -158,7 +163,7 @@ router.put("/:id/toggle", verificarToken, soloRol("colegio"), async (req, res) =
 });
 
 // DELETE /api/talleres/:id — eliminar taller (solo admin)
-router.delete("/:id", verificarToken, soloRol("colegio"), async (req, res) => {
+router.delete("/:id", verificarToken, soloRol("colegio"), soloDueno, async (req, res) => {
   try {
     const [result] = await db.query("DELETE FROM talleres WHERE id = ?", [req.params.id]);
     if (result.affectedRows === 0) return res.status(404).json({ error: "Taller no encontrado" });
@@ -221,7 +226,7 @@ router.post("/:id/inscribir", verificarToken, soloRol("estudiante"), async (req,
 });
 
 // GET /api/talleres/:id/inscritos — admin ve inscritos de un taller
-router.get("/:id/inscritos", verificarToken, soloRol("colegio"), async (req, res) => {
+router.get("/:id/inscritos", verificarToken, soloRol("colegio"), soloDueno, async (req, res) => {
   try {
     const [rows] = await db.query(
       `SELECT i.id, i.estado, i.fecha_creacion,
@@ -241,7 +246,7 @@ router.get("/:id/inscritos", verificarToken, soloRol("colegio"), async (req, res
 });
 
 // PUT /api/talleres/inscripciones/:id/estado — admin actualiza estado de inscripción
-router.put("/inscripciones/:id/estado", verificarToken, soloRol("colegio"), async (req, res) => {
+router.put("/inscripciones/:id/estado", verificarToken, soloRol("colegio"), soloDuenoInscripcion, async (req, res) => {
   const { estado } = req.body;
   if (!["pendiente", "aceptado", "rechazado"].includes(estado))
     return res.status(400).json({ error: "Estado inválido" });

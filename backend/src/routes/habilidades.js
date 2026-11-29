@@ -1,6 +1,7 @@
 const router = require("express").Router();
 const db = require("../db");
 const { verificarToken, soloRol } = require("../middleware/auth");
+const { autorizar, puedeEditarEstudiante, esAlumnoDelColegio } = require("../policies");
 
 // GET /api/habilidades  — catálogo completo
 router.get("/", verificarToken, async (req, res) => {
@@ -81,8 +82,13 @@ router.delete("/:id", verificarToken, soloRol("colegio"), async (req, res) => {
   }
 });
 
+async function alumnoDeHabilidad(id) {
+  const [[fila]] = await db.query("SELECT estudiante_id FROM habilidades_estudiantes WHERE id = ?", [id]);
+  return fila?.estudiante_id;
+}
+
 // POST /api/habilidades/estudiante  — asignar habilidad a estudiante
-router.post("/estudiante", verificarToken, async (req, res) => {
+router.post("/estudiante", verificarToken, autorizar((u, req) => puedeEditarEstudiante(u, req.body.estudiante_id)), async (req, res) => {
   const { estudiante_id, habilidad_id, nivel_dominio } = req.body;
   if (!estudiante_id || !habilidad_id || !nivel_dominio)
     return res.status(400).json({ error: "estudiante_id, habilidad_id y nivel_dominio requeridos" });
@@ -98,7 +104,7 @@ router.post("/estudiante", verificarToken, async (req, res) => {
 });
 
 // DELETE /api/habilidades/estudiante/:id  — quitar habilidad de estudiante
-router.delete("/estudiante/:id", verificarToken, async (req, res) => {
+router.delete("/estudiante/:id", verificarToken, autorizar(async (u, req) => puedeEditarEstudiante(u, await alumnoDeHabilidad(req.params.id))), async (req, res) => {
   try {
     const [result] = await db.query(
       "DELETE FROM habilidades_estudiantes WHERE id = ?",
@@ -113,7 +119,7 @@ router.delete("/estudiante/:id", verificarToken, async (req, res) => {
 });
 
 // PUT /api/habilidades/estudiante/:id/validar  — validar habilidad (solo centro)
-router.put("/estudiante/:id/validar", verificarToken, soloRol("colegio"), async (req, res) => {
+router.put("/estudiante/:id/validar", verificarToken, soloRol("colegio"), autorizar(async (u, req) => esAlumnoDelColegio(u, await alumnoDeHabilidad(req.params.id))), async (req, res) => {
   try {
     await db.query(
       "UPDATE habilidades_estudiantes SET esta_validada = TRUE WHERE id = ?",
