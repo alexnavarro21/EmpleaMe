@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Administración de EmpleaMe. Sin subcomando propio, delega en docker compose.
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")"
+
+if [[ "${1:-}" == "configurar" ]]; then shift; exec docker/scripts/configurar.sh "$@"; fi
+[[ -f docker.env || "${1:-}" =~ ^(-h|--help|)$ ]] || { echo "Falta docker.env. Ejecute: empleame configurar"; exit 1; }
+
+leer() { grep -E "^$1=" docker.env 2>/dev/null | tail -n1 | cut -d= -f2- || true; }
+DB_HOST_EXTERNO="$(leer DB_HOST)"
+archivos=(-f docker-compose.yml -f docker-compose.prod.yml)
+[[ -n "$DB_HOST_EXTERNO" ]] && archivos+=(-f docker-compose.rds.yml)
+
+compose() { docker compose --env-file docker.env "${archivos[@]}" "$@"; }
+
+case "${1:-}" in
+  instalar)
+    compose exec api node scripts/instalar.js ;;
+  verificar|respaldar|restaurar|probar-respaldo)
+    source "docker/scripts/$1.sh" "${@:2}" ;;
+  ""|-h|--help)
+    cat <<'FIN'
+uso: empleame <comando>
+
+  configurar [dominio]       genera docker.env (sin dominio usa la IP pública, sin HTTPS)
+  instalar                   carga los catálogos y crea la cuenta SLEP
+  verificar                  revisa todos los componentes
+  respaldar                  respalda la base de datos y los archivos
+  probar-respaldo <archivo>  restaura en una base temporal, sin tocar producción
+  restaurar <archivo>        reemplaza la base de datos por un respaldo
+  up, ps, logs, restart...   cualquier comando de docker compose
+FIN
+    ;;
+  *) compose "$@" ;;
+esac

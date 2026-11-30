@@ -5,6 +5,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 COPY index.js ./
 COPY src ./src
+COPY scripts/instalar.js scripts/catalogos.js ./scripts/
 ENV NODE_ENV=production
 USER node
 EXPOSE 3001
