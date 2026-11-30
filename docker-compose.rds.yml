@@ -1,0 +1,13 @@
+# Base de datos externa (RDS): reemplaza el MySQL del contenedor.
+services:
+  api:
+    environment:
+      DB_HOST: ${DB_HOST}
+      DB_PORT: ${DB_PORT:-3306}
+      DB_USER: ${DB_USER:-empleame}
+    depends_on: !override
+      s3-init:
+        condition: service_completed_successfully
+
+  db:
+    profiles: [local-db]

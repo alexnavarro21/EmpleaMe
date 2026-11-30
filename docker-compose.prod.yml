@@ -1,0 +1,38 @@
+# Producción: Caddy publica 80/443 y obtiene el certificado HTTPS automáticamente.
+services:
+  caddy:
+    image: caddy:2.11-alpine
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?falta SITE_ADDRESS}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+    restart: unless-stopped
+    logging: &logs
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+  web:
+    ports: !reset []
+    logging: *logs
+
+  api:
+    deploy:
+      replicas: ${API_REPLICAS:-1}
+    logging: *logs
+
+  db:
+    logging: *logs
+
+  s3:
+    logging: *logs
+
+volumes:
+  caddy_data:
+  caddy_config:

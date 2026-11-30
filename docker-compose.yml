@@ -1,0 +1,98 @@
+name: empleame
+
+services:
+  web:
+    build:
+      context: .
+      args:
+        VITE_API_URL: ${PUBLIC_URL:-http://localhost:8080}/api
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  api:
+    build: ./backend
+    environment:
+      PORT: 3001
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_NAME: empleame
+      DB_USER: empleame
+      DB_PASSWORD: ${DB_PASSWORD:?falta DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?falta JWT_SECRET}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      S3_ENDPOINT: http://s3:8333
+      S3_REGION: us-east-1
+      S3_BUCKET_NAME: empleame
+      S3_ACCESS_KEY_ID: empleame
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?falta S3_SECRET_ACCESS_KEY}
+    depends_on:
+      db:
+        condition: service_healthy
+      s3-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  db:
+    image: mysql:8.4
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_DATABASE: empleame
+      MYSQL_USER: empleame
+      MYSQL_PASSWORD: ${DB_PASSWORD:?falta DB_PASSWORD}
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./docker/mysql.cnf:/etc/mysql/conf.d/empleame.cnf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u empleame -p\"$$MYSQL_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    restart: unless-stopped
+
+  s3:
+    image: chrislusf/seaweedfs:4.55
+    command: server -dir=/data -ip=s3 -ip.bind=0.0.0.0 -s3 -s3.port=8333 -s3.domainName=s3 -master.volumeSizeLimitMB=1024
+    environment:
+      AWS_ACCESS_KEY_ID: empleame
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?falta S3_SECRET_ACCESS_KEY}
+    volumes:
+      - s3_data:/data
+    networks:
+      default:
+        # El backend usa URLs virtual-host: <bucket>.<endpoint>
+        aliases:
+          - empleame.s3
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 8333"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  s3-init:
+    image: chrislusf/seaweedfs:4.55
+    depends_on:
+      s3:
+        condition: service_healthy
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        for i in $$(seq 30); do
+          if echo "s3.bucket.list" | weed shell -master=s3:9333 2>/dev/null | grep -qw empleame; then
+            echo "bucket listo"; exit 0
+          fi
+          echo "s3.bucket.create -name empleame" | weed shell -master=s3:9333 || true
+          sleep 2
+        done
+        exit 1
+
+volumes:
+  db_data:
+  s3_data:
